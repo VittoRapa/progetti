@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomodoro — Focus</title>
+  <!-- Load Inter font for clean, legible typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    /* ==========================================================================
+       Design Tokens & Mode-Based Color Variables
+       ========================================================================== */
+    :root {
+      --bg-canvas: #F6F4EF;
+      --bg-card: #FFFFFF;
+      --border-subtle: #E6E2D8;
+      --text-primary: #1E2220;
+      --text-secondary: #5C615E;
+      --text-muted: #8C918E;
+
+      /* Default Mode: Focus (Deep Forest Green) */
+      --accent: #2D5A43;
+      --accent-hover: #234735;
+      --accent-tint: #EAF2ED;
+      --accent-ring-track: #E8ECE9;
+    }
+
+    /* Short Break Mode: Warm Muted Burgundy */
+    body[data-mode="shortBreak"] {
+      --accent: #8B3A4B;
+      --accent-hover: #722E3D;
+      --accent-tint: #F6EAEB;
+      --accent-ring-track: #EFE6E8;
+    }
+
+    /* Long Break Mode: Warm Ochre / Bronze */
+    body[data-mode="longBreak"] {
+      --accent: #8C6239;
+      --accent-hover: #734F2D;
+      --accent-tint: #F5EFE6;
+      --accent-ring-track: #EFEAE2;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Smooth transitions for mode color shifts */
+    .theme-transition {
+      transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, stroke 0.35s ease, box-shadow 0.25s ease;
+    }
+
+    /* Accent utility classes bound to CSS variables */
+    .bg-accent {
+      background-color: var(--accent);
+    }
+    .bg-accent:hover {
+      background-color: var(--accent-hover);
+    }
+    .bg-accent-tint {
+      background-color: var(--accent-tint);
+    }
+    .text-accent {
+      color: var(--accent);
+    }
+    .border-accent {
+      border-color: var(--accent);
+    }
+
+    /* Tabular numbers for steady countdown digits */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* SVG Progress Ring styling */
+    .progress-ring__track {
+      stroke: var(--accent-ring-track);
+      transition: stroke 0.35s ease;
+    }
+    .progress-ring__circle {
+      stroke: var(--accent);
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+      transition: stroke-dashoffset 0.35s linear, stroke 0.35s ease;
+    }
+
+    /* Custom subtle scrollbar for task list */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background-color: #DCD7CC;
+      border-radius: 9999px;
+    }
+
+    /* Accessible focus ring */
+    .focus-ring:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Custom Toggle Switch */
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: var(--accent);
+    }
+    .toggle-checkbox:checked + .toggle-label .toggle-dot {
+      transform: translateX(1.25rem);
+    }
+
+    /* Subtle pulse for active status dot */
+    @keyframes softPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .animate-soft-pulse {
+      animation: softPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+  </style>
+</head>
+
+<body data-mode="focus" class="min-h-screen flex flex-col selection:bg-[#E6E2D8] selection:text-[#1E2220]">
+
+  <!-- ========================================================================
+       Header Navigation
+       ======================================================================== -->
+  <header class="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-6 pb-2 flex items-center justify-between">
+    <!-- Brand / Title -->
+    <div class="flex items-center gap-2.5">
+      <span class="w-3 h-3 rounded-full bg-accent theme-transition inline-block"></span>
+      <h1 class="text-lg font-semibold tracking-tight text-[#1E2220]">Stillness</h1>
+      <span class="text-xs font-medium text-[#8C918E] hidden sm:inline-block border-l border-[#E6E2D8] pl-2.5">Pomodoro Timer</span>
+    </div>
+
+    <!-- Header Quick Actions -->
+    <div class="flex items-center gap-2">
+      <!-- Quick Mute / Unmute Button -->
+      <button
+        id="headerMuteBtn"
+        type="button"
+        aria-label="Toggle sound"
+        title="Toggle sound on complete"
+        class="focus-ring p-2.5 rounded-xl bg-white border border-[#E6E2D8] text-[#5C615E] hover:text-[#1E2220] hover:border-[#D4CFC2] transition-colors flex items-center justify-center shadow-[0_1px_2px_rgba(30,34,32,0.03)]"
+      >
+        <!-- Sound ON icon -->
+        <svg id="iconSoundOn" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+        </svg>
+        <!-- Sound OFF icon -->
+        <svg id="iconSoundOff" class="w-5 h-5 hidden text-[#8C918E]" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+        </svg>
+      </button>
+
+      <!-- Settings Modal Trigger -->
+      <button
+        id="openSettingsBtn"
+        type="button"
+        aria-label="Open settings"
+        title="Timer settings"
+        class="focus-ring px-3.5 py-2.5 rounded-xl bg-white border border-[#E6E2D8] text-[#5C615E] hover:text-[#1E2220] hover:border-[#D4CFC2] transition-colors flex items-center gap-2 text-sm font-medium shadow-[0_1px_2px_rgba(30,34,32,0.03)]"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="hidden sm:inline">Settings</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       Main Two-Column Workspace
+       ======================================================================== -->
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
+
+      <!-- ====================================================================
+           LEFT COLUMN: Timer Card
+           ==================================================================== -->
+      <section class="lg:col-span-7 bg-white border border-[#E6E2D8] rounded-3xl p-6 sm:p-8 shadow-[0_4px_24px_rgba(30,34,32,0.03)] flex flex-col items-center">
+
+        <!-- Mode Selector Tabs -->
+        <div role="tablist" aria-label="Timer mode" class="w-full max-w-sm bg-[#F6F4EF] p-1.5 rounded-2xl grid grid-cols-3 gap-1 border border-[#EAE6DD]">
+          <button
+            role="tab"
+            data-mode-btn="focus"
+            aria-selected="true"
+            class="mode-tab focus-ring py-2 px-3 rounded-xl text-sm font-medium theme-transition cursor-pointer"
+          >
+            Focus
+          </button>
+          <button
+            role="tab"
+            data-mode-btn="shortBreak"
+            aria-selected="false"
+            class="mode-tab focus-ring py-2 px-3 rounded-xl text-sm font-medium theme-transition cursor-pointer"
+          >
+            Short Break
+          </button>
+          <button
+            role="tab"
+            data-mode-btn="longBreak"
+            aria-selected="false"
+            class="mode-tab focus-ring py-2 px-3 rounded-xl text-sm font-medium theme-transition cursor-pointer"
+          >
+            Long Break
+          </button>
+        </div>
+
+        <!-- Circular Progress Ring & Clock -->
+        <div class="relative w-64 h-64 sm:w-72 sm:h-72 my-7 sm:my-8 flex items-center justify-center">
+          <svg class="w-full h-full" viewBox="0 0 280 280" aria-hidden="true">
+            <!-- Background Track -->
+            <circle
+              class="progress-ring__track"
+              stroke-width="8"
+              fill="transparent"
+              r="128"
+              cx="140"
+              cy="140"
+            />
+            <!-- Active Progress Stroke -->
+            <circle
+              id="progressCircle"
+              class="progress-ring__circle"
+              stroke-width="8"
+              stroke-linecap="round"
+              fill="transparent"
+              r="128"
+              cx="140"
+              cy="140"
+            />
+          </svg>
+
+          <!-- Centered Clock, Status Badge & Active Task -->
+          <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-8">
+            <!-- Status Pill -->
+            <div id="statusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-tint text-accent text-xs font-semibold tracking-wide uppercase theme-transition mb-2">
+              <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-accent theme-transition"></span>
+              <span id="statusText">Ready</span>
+            </div>
+
+            <!-- Countdown Clock -->
+            <div id="timerDisplay" class="text-5xl sm:text-6xl font-semibold tracking-tight text-[#1E2220] tabular-nums leading-none my-1">
+              25:00
+            </div>
+
+            <!-- Selected Active Task Preview -->
+            <div id="activeTaskPreview" class="mt-3 max-w-[190px] sm:max-w-[210px] min-h-[1.25rem]">
+              <p id="activeTaskText" class="text-xs sm:text-sm text-[#5C615E] truncate font-medium">
+                Select a task to focus on
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary & Secondary Controls -->
+        <div class="flex items-center justify-center gap-3 w-full max-w-xs">
+          <!-- Reset Button -->
+          <button
+            id="resetBtn"
+            type="button"
+            aria-label="Reset timer"
+            title="Reset timer"
+            class="focus-ring p-3.5 rounded-2xl bg-[#F6F4EF] border border-[#E6E2D8] text-[#5C615E] hover:text-[#1E2220] hover:bg-[#EFECE4] transition-colors"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+
+          <!-- Prominent Start / Pause Button -->
+          <button
+            id="startPauseBtn"
+            type="button"
+            class="focus-ring flex-1 py-3.5 px-6 rounded-2xl bg-accent text-white font-semibold text-base tracking-wide shadow-[0_4px_12px_rgba(30,34,32,0.12)] hover:shadow-[0_6px_16px_rgba(30,34,32,0.16)] active:scale-[0.99] theme-transition flex items-center justify-center gap-2"
+          >
+            <svg id="playIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5.14v14l11-7-11-7z" />
+            </svg>
+            <svg id="pauseIcon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z" />
+            </svg>
+            <span id="startPauseText">Start</span>
+          </button>
+
+          <!-- Skip to Next Phase Button -->
+          <button
+            id="skipBtn"
+            type="button"
+            aria-label="Skip to next phase"
+            title="Skip to next phase"
+            class="focus-ring p-3.5 rounded-2xl bg-[#F6F4EF] border border-[#E6E2D8] text-[#5C615E] hover:text-[#1E2220] hover:bg-[#EFECE4] transition-colors"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Subtle Keyboard Hint -->
+        <p class="text-[11px] text-[#8C918E] mt-3.5 hidden sm:block">
+          Press <kbd class="px-1.5 py-0.5 rounded bg-[#F6F4EF] border border-[#E6E2D8] text-[#5C615E] font-mono text-[10px]">Space</kbd> to start or pause
+        </p>
+
+        <!-- Session Progress Dots & Completed Counter -->
+        <div class="w-full mt-7 pt-6 border-t border-[#F0EDE6] flex flex-col sm:flex-row items-center justify-between gap-4">
+          <!-- Cycle Dots -->
+          <div class="flex items-center gap-2.5">
+            <span class="text-xs font-medium text-[#8C918E]">Cycle</span>
+            <div id="sessionDots" class="flex items-center gap-2" aria-label="Session cycle progress">
+              <!-- Dots dynamically rendered -->
+            </div>
+          </div>
+
+          <!-- Total Completed Sessions Counter -->
+          <div class="flex items-center gap-3">
+            <span class="text-xs font-medium text-[#5C615E]">
+              Sessions completed: <strong id="sessionsCompletedCount" class="text-[#1E2220] font-semibold tabular-nums">0</strong>
+            </span>
+            <button
+              id="resetSessionsBtn"
+              type="button"
+              title="Reset completed sessions count"
+              class="focus-ring text-xs text-[#8C918E] hover:text-[#1E2220] underline underline-offset-2 transition-colors"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           RIGHT COLUMN: Session Tasks Card
+           ==================================================================== -->
+      <section class="lg:col-span-5 bg-white border border-[#E6E2D8] rounded-3xl p-6 sm:p-7 shadow-[0_4px_24px_rgba(30,34,32,0.03)] flex flex-col h-full">
+        <!-- Card Header -->
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <h2 class="text-base font-semibold text-[#1E2220]">Session Tasks</h2>
+            <p class="text-xs text-[#8C918E] mt-0.5">Click a task to set it as your active focus</p>
+          </div>
+          <span id="taskCounter" class="text-xs font-medium px-2.5 py-1 rounded-full bg-[#F6F4EF] text-[#5C615E] border border-[#EAE6DD] tabular-nums">
+            0 of 0 done
+          </span>
+        </div>
+
+        <!-- Add Task Input Form -->
+        <form id="addTaskForm" class="flex items-center gap-2 mb-5">
+          <input
+            id="taskInput"
+            type="text"
+            placeholder="What are you working on?"
+            maxlength="120"
+            autocomplete="off"
+            class="focus-ring flex-1 px-4 py-2.5 rounded-xl bg-[#F6F4EF] border border-[#E6E2D8] text-sm text-[#1E2220] placeholder-[#8C918E] focus:bg-white transition-colors"
+          />
+          <button
+            type="submit"
+            aria-label="Add task"
+            class="focus-ring px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-medium theme-transition shrink-0"
+          >
+            Add
+          </button>
+        </form>
+
+        <!-- Task List Container -->
+        <div id="taskListContainer" class="flex-1 overflow-y-auto custom-scroll max-h-[360px] space-y-2 pr-1">
+          <!-- Tasks rendered here -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyTasksState" class="py-10 text-center hidden">
+          <div class="w-10 h-10 rounded-2xl bg-[#F6F4EF] border border-[#E6E2D8] text-[#8C918E] flex items-center justify-center mx-auto mb-3">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+            </svg>
+          </div>
+          <p class="text-sm font-medium text-[#5C615E]">No tasks for this session</p>
+          <p class="text-xs text-[#8C918E] mt-1">Add a task above to stay intentional.</p>
+        </div>
+
+        <!-- Footer: Clear Completed Button -->
+        <div id="taskListFooter" class="mt-4 pt-4 border-t border-[#F0EDE6] flex items-center justify-between hidden">
+          <span class="text-xs text-[#8C918E]">Completed tasks can be cleared</span>
+          <button
+            id="clearCompletedBtn"
+            type="button"
+            class="focus-ring text-xs font-medium text-[#5C615E] hover:text-[#1E2220] px-2.5 py-1.5 rounded-lg hover:bg-[#F6F4EF] transition-colors"
+          >
+            Clear completed
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ========================================================================
+       Subtle Toast Notification (No alert/confirm)
+       ======================================================================== -->
+  <div
+    id="toastContainer"
+    aria-live="polite"
+    class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none transition-all duration-300 opacity-0 translate-y-2"
+  >
+    <div id="toastMessage" class="px-4 py-2.5 rounded-2xl bg-[#1E2220] text-[#F6F4EF] text-sm font-medium shadow-lg flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-accent theme-transition"></span>
+      <span id="toastText">Phase complete</span>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       Settings Modal
+       ======================================================================== -->
+  <div
+    id="settingsModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="settingsTitle"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#1E2220]/30 backdrop-blur-[2px]"
+  >
+    <div class="w-full max-w-md bg-white border border-[#E6E2D8] rounded-3xl shadow-xl overflow-hidden animate-[fadeIn_0.2s_ease]">
+      <!-- Modal Header -->
+      <div class="px-6 py-5 border-b border-[#F0EDE6] flex items-center justify-between">
+        <h2 id="settingsTitle" class="text-base font-semibold text-[#1E2220]">Timer Settings</h2>
+        <button
+          id="closeSettingsBtn"
+          type="button"
+          aria-label="Close settings"
+          class="focus-ring p-1.5 rounded-xl text-[#8C918E] hover:text-[#1E2220] hover:bg-[#F6F4EF] transition-colors"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="px-6 py-5 space-y-6">
+        <!-- Durations Grid -->
+        <div>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[#8C918E] mb-3">Durations (Minutes)</h3>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label for="inputFocus" class="block text-xs font-medium text-[#5C615E] mb-1.5">Focus</label>
+              <input
+                id="inputFocus"
+                type="number"
+                min="1"
+                max="120"
+                class="focus-ring w-full px-3 py-2 rounded-xl bg-[#F6F4EF] border border-[#E6E2D8] text-sm font-semibold text-[#1E2220] tabular-nums"
+              />
+            </div>
+            <div>
+              <label for="inputShortBreak" class="block text-xs font-medium text-[#5C615E] mb-1.5">Short Break</label>
+              <input
+                id="inputShortBreak"
+                type="number"
+                min="1"
+                max="60"
+                class="focus-ring w-full px-3 py-2 rounded-xl bg-[#F6F4EF] border border-[#E6E2D8] text-sm font-semibold text-[#1E2220] tabular-nums"
+              />
+            </div>
+            <div>
+              <label for="inputLongBreak" class="block text-xs font-medium text-[#5C615E] mb-1.5">Long Break</label>
+              <input
+                id="inputLongBreak"
+                type="number"
+                min="1"
+                max="90"
+                class="focus-ring w-full px-3 py-2 rounded-xl bg-[#F6F4EF] border border-[#E6E2D8] text-sm font-semibold text-[#1E2220] tabular-nums"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Sessions before Long Break -->
+        <div class="flex items-center justify-between pt-2 border-t border-[#F0EDE6]">
+          <div>
+            <label for="inputLongBreakInterval" class="block text-sm font-medium text-[#1E2220]">Sessions before Long Break</label>
+            <p class="text-xs text-[#8C918E]">Number of focus cycles per set</p>
+          </div>
+          <input
+            id="inputLongBreakInterval"
+            type="number"
+            min="1"
+            max="10"
+            class="focus-ring w-16 px-3 py-2 rounded-xl bg-[#F6F4EF] border border-[#E6E2D8] text-sm font-semibold text-center text-[#1E2220] tabular-nums"
+          />
+        </div>
+
+        <!-- Sound on Complete Toggle + Test Button -->
+        <div class="flex items-center justify-between pt-2 border-t border-[#F0EDE6]">
+          <div>
+            <span class="block text-sm font-medium text-[#1E2220]">Sound on complete</span>
+            <p class="text-xs text-[#8C918E]">Play a gentle chime when phase ends</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <button
+              id="testSoundBtn"
+              type="button"
+              class="focus-ring px-2.5 py-1 rounded-lg bg-[#F6F4EF] border border-[#E6E2D8] text-xs font-medium text-[#5C615E] hover:text-[#1E2220] hover:bg-[#EFECE4] transition-colors"
+            >
+              Test
+            </button>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input id="toggleSound" type="checkbox" class="sr-only toggle-checkbox" />
+              <div class="toggle-label w-11 h-6 bg-[#DCD7CC] rounded-full transition-colors duration-200 flex items-center px-0.5">
+                <div class="toggle-dot w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200"></div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Auto-start Next Phase Toggle -->
+        <div class="flex items-center justify-between pt-2 border-t border-[#F0EDE6]">
+          <div>
+            <span class="block text-sm font-medium text-[#1E2220]">Auto-start next phase</span>
+            <p class="text-xs text-[#8C918E]">Automatically begin breaks &amp; focus</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input id="toggleAutoStart" type="checkbox" class="sr-only toggle-checkbox" />
+            <div class="toggle-label w-11 h-6 bg-[#DCD7CC] rounded-full transition-colors duration-200 flex items-center px-0.5">
+              <div class="toggle-dot w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200"></div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-6 py-4 bg-[#FAF9F5] border-t border-[#F0EDE6] flex items-center justify-end gap-2">
+        <button
+          id="cancelSettingsBtn"
+          type="button"
+          class="focus-ring px-4 py-2 rounded-xl text-sm font-medium text-[#5C615E] hover:text-[#1E2220] hover:bg-[#EFECE4] transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          id="saveSettingsBtn"
+          type="button"
+          class="focus-ring px-5 py-2 rounded-xl bg-accent text-white text-sm font-medium theme-transition"
+        >
+          Save Changes
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       Application Logic (Embedded JavaScript)
+       ======================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ----------------------------------------------------------------------
+         Constants & Storage Keys
+         ---------------------------------------------------------------------- */
+      const STORAGE_KEYS = {
+        SETTINGS: 'stillness_pomodoro_settings_v1',
+        TASKS: 'stillness_pomodoro_tasks_v1',
+        SESSIONS: 'stillness_pomodoro_sessions_v1',
+        ACTIVE_TASK: 'stillness_pomodoro_active_task_v1'
+      };
+
+      const MODE_LABELS = {
+        focus: 'Focus',
+        shortBreak: 'Short Break',
+        longBreak: 'Long Break'
+      };
+
+      const DEFAULT_SETTINGS = {
+        focus: 25,
+        shortBreak: 5,
+        longBreak: 15,
+        longBreakInterval: 4,
+        soundEnabled: true,
+        autoStart: false
+      };
+
+      /* ----------------------------------------------------------------------
+         Application State
+         ---------------------------------------------------------------------- */
+      let settings = loadFromStorage(STORAGE_KEYS.SETTINGS, { ...DEFAULT_SETTINGS });
+      let tasks = loadFromStorage(STORAGE_KEYS.TASKS, []);
+      let sessionsCompleted = loadFromStorage(STORAGE_KEYS.SESSIONS, 0);
+      let activeTaskId = loadFromStorage(STORAGE_KEYS.ACTIVE_TASK, null);
+
+      let currentMode = 'focus'; // 'focus' | 'shortBreak' | 'longBreak'
+      let totalSeconds = settings.focus * 60;
+      let remainingSeconds = totalSeconds;
+      let isRunning = false;
+      let hasStarted = false;
+      let timerInterval = null;
+      let targetEndTime = null;
+      let toastTimeout = null;
+      let audioCtx = null;
+
+      /* ----------------------------------------------------------------------
+         DOM References
+         ---------------------------------------------------------------------- */
+      const bodyEl = document.body;
+      const modeButtons = document.querySelectorAll('[data-mode-btn]');
+      const progressCircle = document.getElementById('progressCircle');
+      const timerDisplay = document.getElementById('timerDisplay');
+      const statusText = document.getElementById('statusText');
+      const statusDot = document.getElementById('statusDot');
+      const activeTaskText = document.getElementById('activeTaskText');
+
+      const startPauseBtn = document.getElementById('startPauseBtn');
+      const startPauseText = document.getElementById('startPauseText');
+      const playIcon = document.getElementById('playIcon');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const resetBtn = document.getElementById('resetBtn');
+      const skipBtn = document.getElementById('skipBtn');
+
+      const sessionDotsEl = document.getElementById('sessionDots');
+      const sessionsCompletedCountEl = document.getElementById('sessionsCompletedCount');
+      const resetSessionsBtn = document.getElementById('resetSessionsBtn');
+
+      const headerMuteBtn = document.getElementById('headerMuteBtn');
+      const iconSoundOn = document.getElementById('iconSoundOn');
+      const iconSoundOff = document.getElementById('iconSoundOff');
+
+      const addTaskForm = document.getElementById('addTaskForm');
+      const taskInput = document.getElementById('taskInput');
+      const taskListContainer = document.getElementById('taskListContainer');
+      const emptyTasksState = document.getElementById('emptyTasksState');
+      const taskCounter = document.getElementById('taskCounter');
+      const taskListFooter = document.getElementById('taskListFooter');
+      const clearCompletedBtn = document.getElementById('clearCompletedBtn');
+
+      const settingsModal = document.getElementById('settingsModal');
+      const openSettingsBtn = document.getElementById('openSettingsBtn');
+      const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+      const cancelSettingsBtn = document.getElementById('cancelSettingsBtn');
+      const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+      const testSoundBtn = document.getElementById('testSoundBtn');
+
+      const inputFocus = document.getElementById('inputFocus');
+      const inputShortBreak = document.getElementById('inputShortBreak');
+      const inputLongBreak = document.getElementById('inputLongBreak');
+      const inputLongBreakInterval = document.getElementById('inputLongBreakInterval');
+      const toggleSound = document.getElementById('toggleSound');
+      const toggleAutoStart = document.getElementById('toggleAutoStart');
+
+      const toastContainer = document.getElementById('toastContainer');
+      const toastText = document.getElementById('toastText');
+
+      /* ----------------------------------------------------------------------
+         SVG Progress Ring Setup
+         ---------------------------------------------------------------------- */
+      const RING_RADIUS = 128;
+      const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+      progressCircle.style.strokeDasharray = `${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`;
+      progressCircle.style.strokeDashoffset = '0';
+
+      /* ----------------------------------------------------------------------
+         Storage Helpers (with error handling)
+         ---------------------------------------------------------------------- */
+      function loadFromStorage(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw === null) return fallback;
+          const parsed = JSON.parse(raw);
+          if (typeof fallback === 'object' && !Array.isArray(fallback) && fallback !== null) {
+            return { ...fallback, ...parsed };
+          }
+          return parsed;
+        } catch (err) {
+          console.warn('Storage read failed:', err);
+          return fallback;
+        }
+      }
+
+      function saveToStorage(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (err) {
+          console.warn('Storage write failed:', err);
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         Web Audio API: Calm Singing-Bowl / Bell Chime Synthesizer
+         ---------------------------------------------------------------------- */
+      function playCompletionChime() {
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+
+          if (!audioCtx) {
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+
+          const now = audioCtx.currentTime;
+
+          // Warm, serene harmonic triad (C5, G5, D6) with gentle bell decay
+          const notes = [
+            { freq: 523.25, gain: 0.16, duration: 2.2, delay: 0 },
+            { freq: 783.99, gain: 0.09, duration: 1.9, delay: 0.08 },
+            { freq: 1046.50, gain: 0.05, duration: 1.6, delay: 0.16 }
+          ];
+
+          notes.forEach(({ freq, gain, duration, delay }) => {
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + delay);
+
+            // Soft attack to avoid clicking, followed by smooth exponential decay
+            gainNode.gain.setValueAtTime(0.0001, now + delay);
+            gainNode.gain.exponentialRampToValueAtTime(gain, now + delay + 0.04);
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, now + delay + duration);
+
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            osc.start(now + delay);
+            osc.stop(now + delay + duration + 0.05);
+          });
+        } catch (err) {
+          console.warn('Audio playback unavailable:', err);
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         Toast Notification Helper
+         ---------------------------------------------------------------------- */
+      function showToast(message) {
+        toastText.textContent = message;
+        toastContainer.classList.remove('opacity-0', 'translate-y-2');
+        toastContainer.classList.add('opacity-100', 'translate-y-0');
+
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          toastContainer.classList.remove('opacity-100', 'translate-y-0');
+          toastContainer.classList.add('opacity-0', 'translate-y-2');
+        }, 3200);
+      }
+
+      /* ----------------------------------------------------------------------
+         Timer Formatting & Rendering
+         ---------------------------------------------------------------------- */
+      function formatTime(seconds) {
+        const clamped = Math.max(0, Math.ceil(seconds));
+        const mins = Math.floor(clamped / 60);
+        const secs = clamped % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function updateRingProgress() {
+        const fraction = totalSeconds > 0 ? remainingSeconds / totalSeconds : 0;
+        const offset = RING_CIRCUMFERENCE * (1 - fraction);
+        progressCircle.style.strokeDashoffset = offset;
+      }
+
+      function updateDocumentTitle() {
+        const formatted = formatTime(remainingSeconds);
+        if (isRunning) {
+          document.title = `${formatted} — ${MODE_LABELS[currentMode]}`;
+        } else {
+          document.title = `Stillness — ${MODE_LABELS[currentMode]}`;
+        }
+      }
+
+      function updateStatusBadge() {
+        if (isRunning) {
+          statusText.textContent = currentMode === 'focus' ? 'Focusing' : 'Resting';
+          statusDot.classList.add('animate-soft-pulse');
+        } else if (hasStarted && remainingSeconds < totalSeconds && remainingSeconds > 0) {
+          statusText.textContent = 'Paused';
+          statusDot.classList.remove('animate-soft-pulse');
+        } else {
+          statusText.textContent = 'Ready';
+          statusDot.classList.remove('animate-soft-pulse');
+        }
+      }
+
+      function updateControlsUI() {
+        if (isRunning) {
+          startPauseText.textContent = 'Pause';
+          playIcon.classList.add('hidden');
+          pauseIcon.classList.remove('hidden');
+        } else {
+          startPauseText.textContent = hasStarted && remainingSeconds < totalSeconds ? 'Resume' : 'Start';
+          playIcon.classList.remove('hidden');
+          pauseIcon.classList.add('hidden');
+        }
+      }
+
+      function updateTimerUI() {
+        timerDisplay.textContent = formatTime(remainingSeconds);
+        updateRingProgress();
+        updateStatusBadge();
+        updateControlsUI();
+        updateDocumentTitle();
+      }
+
+      function updateModeTabsUI() {
+        bodyEl.setAttribute('data-mode', currentMode);
+        modeButtons.forEach((btn) => {
+          const isActive = btn.dataset.modeBtn === currentMode;
+          btn.setAttribute('aria-selected', String(isActive));
+          if (isActive) {
+            btn.classList.add('bg-white', 'text-accent', 'shadow-[0_1px_3px_rgba(30,34,32,0.08)]');
+            btn.classList.remove('text-[#5C615E]', 'hover:text-[#1E2220]');
+          } else {
+            btn.classList.remove('bg-white', 'text-accent', 'shadow-[0_1px_3px_rgba(30,34,32,0.08)]');
+            btn.classList.add('text-[#5C615E]', 'hover:text-[#1E2220]');
+          }
+        });
+      }
+
+      function updateSoundIconUI() {
+        if (settings.soundEnabled) {
+          iconSoundOn.classList.remove('hidden');
+          iconSoundOff.classList.add('hidden');
+          headerMuteBtn.setAttribute('title', 'Sound is ON (click to mute)');
+        } else {
+          iconSoundOn.classList.add('hidden');
+          iconSoundOff.classList.remove('hidden');
+          headerMuteBtn.setAttribute('title', 'Sound is OFF (click to unmute)');
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         Session Dots & Counter Rendering
+         ---------------------------------------------------------------------- */
+      function renderSessionCounts() {
+        sessionsCompletedCountEl.textContent = sessionsCompleted;
+
+        const interval = Math.max(1, settings.longBreakInterval);
+        const completedInCycle = sessionsCompleted % interval;
+        // If we just completed a full cycle and are currently in a Long Break, show all dots filled
+        const filledCount =
+          completedInCycle === 0 && sessionsCompleted > 0 && currentMode === 'longBreak'
+            ? interval
+            : completedInCycle;
+
+        sessionDotsEl.innerHTML = '';
+        for (let i = 0; i < interval; i++) {
+          const dot = document.createElement('span');
+          const isFilled = i < filledCount;
+          dot.className = isFilled
+            ? 'w-2.5 h-2.5 rounded-full bg-accent theme-transition'
+            : 'w-2.5 h-2.5 rounded-full bg-[#E6E2D8] theme-transition';
+          dot.setAttribute('title', isFilled ? `Session ${i + 1} completed` : `Session ${i + 1} remaining`);
+          sessionDotsEl.appendChild(dot);
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         Core Timer Controls
+         ---------------------------------------------------------------------- */
+      function setMode(mode, shouldAutoStart = false) {
+        stopTimerInterval();
+        currentMode = mode;
+        totalSeconds = settings[mode] * 60;
+        remainingSeconds = totalSeconds;
+        isRunning = false;
+        hasStarted = false;
+
+        updateModeTabsUI();
+        renderSessionCounts();
+        renderTasks(); // Update active task highlight tint for new mode
+        updateTimerUI();
+
+        if (shouldAutoStart) {
+          startTimer();
+        }
+      }
+
+      function startTimer() {
+        if (isRunning) return;
+        if (remainingSeconds <= 0) {
+          remainingSeconds = totalSeconds;
+        }
+
+        isRunning = true;
+        hasStarted = true;
+        targetEndTime = Date.now() + remainingSeconds * 1000;
+
+        updateTimerUI();
+
+        timerInterval = setInterval(() => {
+          const msLeft = targetEndTime - Date.now();
+          remainingSeconds = Math.max(0, msLeft / 1000);
+          updateTimerUI();
+
+          if (remainingSeconds <= 0) {
+            handlePhaseComplete();
+          }
+        }, 250);
+      }
+
+      function pauseTimer() {
+        if (!isRunning) return;
+        stopTimerInterval();
+        isRunning = false;
+        updateTimerUI();
+      }
+
+      function stopTimerInterval() {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+      }
+
+      function resetTimer() {
+        stopTimerInterval();
+        isRunning = false;
+        hasStarted = false;
+        totalSeconds = settings[currentMode] * 60;
+        remainingSeconds = totalSeconds;
+        updateTimerUI();
+      }
+
+      function handlePhaseComplete(skipped = false) {
+        stopTimerInterval();
+        isRunning = false;
+        hasStarted = false;
+
+        if (!skipped && settings.soundEnabled) {
+          playCompletionChime();
+        }
+
+        let nextMode = 'focus';
+        if (currentMode === 'focus') {
+          if (!skipped) {
+            sessionsCompleted += 1;
+            saveToStorage(STORAGE_KEYS.SESSIONS, sessionsCompleted);
+          }
+          const isLongBreakDue =
+            sessionsCompleted > 0 && sessionsCompleted % settings.longBreakInterval === 0;
+          nextMode = isLongBreakDue && !skipped ? 'longBreak' : 'shortBreak';
+          if (!skipped) {
+            showToast(
+              nextMode === 'longBreak'
+                ? 'Focus complete! Time for a long break.'
+                : 'Focus complete! Take a short break.'
+            );
+          }
+        } else {
+          nextMode = 'focus';
+          if (!skipped) {
+            showToast('Break complete! Ready to focus.');
+          }
+        }
+
+        setMode(nextMode, !skipped && settings.autoStart);
+      }
+
+      /* ----------------------------------------------------------------------
+         Task Management
+         ---------------------------------------------------------------------- */
+      function renderActiveTaskPreview() {
+        const activeTask = tasks.find((t) => t.id === activeTaskId);
+        if (activeTask) {
+          activeTaskText.textContent = activeTask.title;
+          activeTaskText.classList.remove('text-[#8C918E]');
+          activeTaskText.classList.add('text-[#1E2220]');
+        } else {
+          activeTaskText.textContent = 'Select a task to focus on';
+          activeTaskText.classList.add('text-[#8C918E]');
+          activeTaskText.classList.remove('text-[#1E2220]');
+        }
+      }
+
+      function renderTasks() {
+        taskListContainer.innerHTML = '';
+
+        const totalCount = tasks.length;
+        const completedCount = tasks.filter((t) => t.completed).length;
+        taskCounter.textContent = `${completedCount} of ${totalCount} done`;
+
+        if (totalCount === 0) {
+          emptyTasksState.classList.remove('hidden');
+          taskListFooter.classList.add('hidden');
+        } else {
+          emptyTasksState.classList.add('hidden');
+          if (completedCount > 0) {
+            taskListFooter.classList.remove('hidden');
+          } else {
+            taskListFooter.classList.add('hidden');
+          }
+        }
+
+        tasks.forEach((task) => {
+          const isSelected = task.id === activeTaskId;
+
+          const item = document.createElement('div');
+          item.className = [
+            'group flex items-center gap-3 p-3 rounded-2xl border cursor-pointer theme-transition',
+            isSelected
+              ? 'bg-accent-tint border-accent shadow-[0_1px_4px_rgba(30,34,32,0.04)]'
+              : 'bg-[#FAF9F5] border-[#EAE6DD] hover:border-[#D6D1C4] hover:bg-[#F6F4EF]'
+          ].join(' ');
+
+          // Clicking the row selects/deselects it as active focus task
+          item.addEventListener('click', (e) => {
+            if (e.target.closest('button') || e.target.closest('input')) return;
+            activeTaskId = isSelected ? null : task.id;
+            saveToStorage(STORAGE_KEYS.ACTIVE_TASK, activeTaskId);
+            renderTasks();
+            renderActiveTaskPreview();
+          });
+
+          // Checkbox button
+          const checkBtn = document.createElement('button');
+          checkBtn.type = 'button';
+          checkBtn.setAttribute('aria-label', task.completed ? 'Mark task incomplete' : 'Mark task complete');
+          checkBtn.className = [
+            'focus-ring w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors',
+            task.completed
+              ? 'bg-accent border-accent text-white'
+              : 'bg-white border-[#CFCAC0] hover:border-accent'
+          ].join(' ');
+          checkBtn.innerHTML = task.completed
+            ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>`
+            : '';
+          checkBtn.addEventListener('click', () => toggleTaskComplete(task.id));
+
+          // Task title
+          const titleSpan = document.createElement('span');
+          titleSpan.className = [
+            'flex-1 text-sm break-words leading-snug select-none',
+            task.completed ? 'line-through text-[#8C918E]' : 'text-[#1E2220] font-medium'
+          ].join(' ');
+          titleSpan.textContent = task.title;
+
+          // Active indicator pill (subtle)
+          const rightWrap = document.createElement('div');
+          rightWrap.className = 'flex items-center gap-1.5 shrink-0';
+
+          if (isSelected && !task.completed) {
+            const activePill = document.createElement('span');
+            activePill.className = 'text-[10px] font-semibold uppercase tracking-wider text-accent px-2 py-0.5 rounded-full bg-white/80';
+            activePill.textContent = 'Active';
+            rightWrap.appendChild(activePill);
+          }
+
+          // Delete button
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.setAttribute('aria-label', 'Delete task');
+          deleteBtn.title = 'Delete task';
+          deleteBtn.className =
+            'focus-ring p-1.5 rounded-lg text-[#8C918E] hover:text-[#8B3A4B] hover:bg-white/80 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all';
+          deleteBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>`;
+          deleteBtn.addEventListener('click', () => deleteTask(task.id));
+
+          rightWrap.appendChild(deleteBtn);
+
+          item.appendChild(checkBtn);
+          item.appendChild(titleSpan);
+          item.appendChild(rightWrap);
+
+          taskListContainer.appendChild(item);
+        });
+
+        renderActiveTaskPreview();
+      }
+
+      function addTask(title) {
+        const trimmed = title.trim();
+        if (!trimmed) return;
+
+        const newTask = {
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          title: trimmed,
+          completed: false
+        };
+
+        tasks.unshift(newTask);
+        // Automatically select the newly added task if none is active
+        if (!activeTaskId) {
+          activeTaskId = newTask.id;
+          saveToStorage(STORAGE_KEYS.ACTIVE_TASK, activeTaskId);
+        }
+        saveToStorage(STORAGE_KEYS.TASKS, tasks);
+        renderTasks();
+      }
+
+      function toggleTaskComplete(id) {
+        tasks = tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t));
+        saveToStorage(STORAGE_KEYS.TASKS, tasks);
+        renderTasks();
+      }
+
+      function deleteTask(id) {
+        tasks = tasks.filter((t) => t.id !== id);
+        if (activeTaskId === id) {
+          activeTaskId = null;
+          saveToStorage(STORAGE_KEYS.ACTIVE_TASK, null);
+        }
+        saveToStorage(STORAGE_KEYS.TASKS, tasks);
+        renderTasks();
+      }
+
+      function clearCompletedTasks() {
+        const activeTask = tasks.find((t) => t.id === activeTaskId);
+        if (activeTask && activeTask.completed) {
+          activeTaskId = null;
+          saveToStorage(STORAGE_KEYS.ACTIVE_TASK, null);
+        }
+        tasks = tasks.filter((t) => !t.completed);
+        saveToStorage(STORAGE_KEYS.TASKS, tasks);
+        renderTasks();
+      }
+
+      /* ----------------------------------------------------------------------
+         Settings Modal Logic
+         ---------------------------------------------------------------------- */
+      function openSettingsModal() {
+        inputFocus.value = settings.focus;
+        inputShortBreak.value = settings.shortBreak;
+        inputLongBreak.value = settings.longBreak;
+        inputLongBreakInterval.value = settings.longBreakInterval;
+        toggleSound.checked = settings.soundEnabled;
+        toggleAutoStart.checked = settings.autoStart;
+
+        settingsModal.classList.remove('hidden');
+        settingsModal.classList.add('flex');
+      }
+
+      function closeSettingsModal() {
+        settingsModal.classList.add('hidden');
+        settingsModal.classList.remove('flex');
+      }
+
+      function saveSettings() {
+        const focusVal = clampInt(inputFocus.value, 1, 120, DEFAULT_SETTINGS.focus);
+        const shortVal = clampInt(inputShortBreak.value, 1, 60, DEFAULT_SETTINGS.shortBreak);
+        const longVal = clampInt(inputLongBreak.value, 1, 90, DEFAULT_SETTINGS.longBreak);
+        const intervalVal = clampInt(inputLongBreakInterval.value, 1, 10, DEFAULT_SETTINGS.longBreakInterval);
+
+        const prevDuration = settings[currentMode];
+
+        settings = {
+          focus: focusVal,
+          shortBreak: shortVal,
+          longBreak: longVal,
+          longBreakInterval: intervalVal,
+          soundEnabled: toggleSound.checked,
+          autoStart: toggleAutoStart.checked
+        };
+
+        saveToStorage(STORAGE_KEYS.SETTINGS, settings);
+        updateSoundIconUI();
+        renderSessionCounts();
+
+        // If the duration for the current mode changed and timer isn't actively running, update it immediately
+        if (!isRunning && settings[currentMode] !== prevDuration) {
+          totalSeconds = settings[currentMode] * 60;
+          remainingSeconds = totalSeconds;
+          hasStarted = false;
+          updateTimerUI();
+        }
+
+        closeSettingsModal();
+        showToast('Settings saved');
+      }
+
+      function clampInt(val, min, max, fallback) {
+        const num = parseInt(val, 10);
+        if (isNaN(num)) return fallback;
+        return Math.min(max, Math.max(min, num));
+      }
+
+      /* ----------------------------------------------------------------------
+         Event Listeners
+         ---------------------------------------------------------------------- */
+      modeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetMode = btn.dataset.modeBtn;
+          if (targetMode !== currentMode) {
+            setMode(targetMode, false);
+          }
+        });
+      });
+
+      startPauseBtn.addEventListener('click', () => {
+        if (isRunning) {
+          pauseTimer();
+        } else {
+          startTimer();
+        }
+      });
+
+      resetBtn.addEventListener('click', resetTimer);
+
+      skipBtn.addEventListener('click', () => {
+        handlePhaseComplete(true);
+      });
+
+      resetSessionsBtn.addEventListener('click', () => {
+        sessionsCompleted = 0;
+        saveToStorage(STORAGE_KEYS.SESSIONS, 0);
+        renderSessionCounts();
+        showToast('Session count reset');
+      });
+
+      headerMuteBtn.addEventListener('click', () => {
+        settings.soundEnabled = !settings.soundEnabled;
+        saveToStorage(STORAGE_KEYS.SETTINGS, settings);
+        updateSoundIconUI();
+        showToast(settings.soundEnabled ? 'Sound enabled' : 'Sound muted');
+      });
+
+      addTaskForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        addTask(taskInput.value);
+        taskInput.value = '';
+      });
+
+      clearCompletedBtn.addEventListener('click', clearCompletedTasks);
+
+      openSettingsBtn.addEventListener('click', openSettingsModal);
+      closeSettingsBtn.addEventListener('click', closeSettingsModal);
+      cancelSettingsBtn.addEventListener('click', closeSettingsModal);
+      saveSettingsBtn.addEventListener('click', saveSettings);
+
+      testSoundBtn.addEventListener('click', () => {
+        playCompletionChime();
+      });
+
+      // Close modal on backdrop click
+      settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) {
+          closeSettingsModal();
+        }
+      });
+
+      // Keyboard shortcuts: Spacebar for Start/Pause, Escape for Modal
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !settingsModal.classList.contains('hidden')) {
+          closeSettingsModal();
+          return;
+        }
+
+        if (e.code === 'Space') {
+          const tag = document.activeElement?.tagName;
+          const isModalOpen = !settingsModal.classList.contains('hidden');
+          if (isModalOpen || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') {
+            return;
+          }
+          e.preventDefault();
+          if (isRunning) {
+            pauseTimer();
+          } else {
+            startTimer();
+          }
+        }
+      });
+
+      /* ----------------------------------------------------------------------
+         Initial Render
+         ---------------------------------------------------------------------- */
+      updateModeTabsUI();
+      updateSoundIconUI();
+      renderSessionCounts();
+      renderTasks();
+      updateTimerUI();
+    })();
+  </script>
+</body>
+</html>
